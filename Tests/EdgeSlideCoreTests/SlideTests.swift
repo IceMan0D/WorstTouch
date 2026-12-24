@@ -3,7 +3,8 @@ import Testing
 
 private func run(_ frames: [[Contact]], width: Double = 125) -> [SlideRecognizer.Event] {
     var recognizer = SlideRecognizer(width: width)
-    return frames.compactMap { recognizer.update($0) }
+    // Frames are spaced past the hold time, so each test finger has rested.
+    return frames.enumerated().compactMap { recognizer.update($1, at: Double($0) * 0.3) }
 }
 
 private func at(_ x: Double, _ y: Double, id: Int = 1) -> [Contact] { [Contact(id: id, x: x, y: y)] }
@@ -41,35 +42,70 @@ private func at(_ x: Double, _ y: Double, id: Int = 1) -> [Contact] { [Contact(i
 
 @Test func cancelWaitsForLift() {
     var recognizer = SlideRecognizer(width: 125)
-    _ = recognizer.update(at(3, 20))
-    _ = recognizer.update(at(3, 25))
+    var time = 0.0
+    func update(_ contacts: [Contact]) -> SlideRecognizer.Event? {
+        time += 0.3
+        return recognizer.update(contacts, at: time)
+    }
+    _ = update(at(3, 20))
+    _ = update(at(3, 25))
     recognizer.cancel()
-    #expect(recognizer.update(at(3, 35)) == nil)
-    #expect(recognizer.update([]) == nil)
-    #expect(recognizer.update(at(3, 20)) == nil)
-    #expect(recognizer.update(at(3, 25)) == .began(.left))
+    #expect(update(at(3, 35)) == nil)
+    #expect(update([]) == nil)
+    #expect(update(at(3, 20)) == nil)
+    #expect(update(at(3, 25)) == .began(.left))
 }
 
 @Test func tracksFromLandingUntilRuledOut() {
     var recognizer = SlideRecognizer(width: 125)
-    _ = recognizer.update(at(3, 20))
+    var time = 0.0
+    func update(_ contacts: [Contact]) -> SlideRecognizer.Event? {
+        time += 0.3
+        return recognizer.update(contacts, at: time)
+    }
+    _ = update(at(3, 20))
     #expect(recognizer.isTracking)
-    _ = recognizer.update(at(9, 20))
+    _ = update(at(9, 20))
     #expect(!recognizer.isTracking)
-    _ = recognizer.update([])
-    _ = recognizer.update(at(60, 20))
+    _ = update([])
+    _ = update(at(60, 20))
     #expect(!recognizer.isTracking)
 }
 
 @Test func levelIsRelativeAndClamped() {
     var level = Level(0.5)
-    #expect(level.slide(by: 7) == false)
+    #expect(level.slide(by: 7) == .step)
     #expect(abs(level.value - 0.6) < 1e-9)
-    #expect(level.slide(by: 700) == true)
-    #expect(level.slide(by: 5) == false)
+    #expect(level.slide(by: 700) == .limit)
+    #expect(level.slide(by: 5) == nil)
     // Reversing responds immediately, without unwinding the overshoot.
-    #expect(level.slide(by: -7) == false)
+    #expect(level.slide(by: -7) == .step)
     #expect(abs(level.value - 0.9) < 1e-9)
-    #expect(level.slide(by: -100) == true)
+    #expect(level.slide(by: -100) == .limit)
     #expect(level.value == 0)
+}
+
+@Test func ignoresFingerThatMovesBeforeTheHold() {
+    var recognizer = SlideRecognizer(width: 125)
+    _ = recognizer.update(at(3, 20), at: 0)
+    #expect(recognizer.update(at(3, 25), at: 0.1) == nil)
+    #expect(!recognizer.isTracking)
+    #expect(recognizer.update(at(3, 35), at: 0.5) == nil)
+}
+
+@Test func slidesAfterRestingWithAWobble() {
+    var recognizer = SlideRecognizer(width: 125)
+    _ = recognizer.update(at(3, 20), at: 0)
+    #expect(recognizer.update(at(3, 21), at: 0.1) == nil)
+    #expect(recognizer.isTracking)
+    #expect(recognizer.update(at(3, 25), at: 0.3) == .began(.left))
+}
+
+@Test func ticksOncePerStep() {
+    var level = Level(0.5)
+    #expect(level.slide(by: 2) == nil)
+    #expect(level.slide(by: 2) == .step)
+    // Trembling around the same spot stays quiet.
+    #expect(level.slide(by: -1) == nil)
+    #expect(level.slide(by: 1) == nil)
 }

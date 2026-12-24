@@ -12,10 +12,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         set { UserDefaults.standard.set(newValue, forKey: "enabled") }
     }
 
+    private var vibrates: Bool {
+        get { UserDefaults.standard.object(forKey: "vibrate") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "vibrate") }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
+        controller.vibrates = vibrates
         apply()
         AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
     }
@@ -30,6 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(withTitle: "Trackpad access isn't available on this macOS", action: nil, keyEquivalent: "")
         }
         add(to: menu, "Edge Slides On", #selector(toggle)).state = isOn ? .on : .off
+        add(to: menu, "Vibrate While Sliding", #selector(toggleVibration)).state = vibrates ? .on : .off
         add(to: menu, "Launch at Login", #selector(toggleLogin)).state =
             SMAppService.mainApp.status == .enabled ? .on : .off
         if !AXIsProcessTrusted() {
@@ -55,6 +62,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func toggle() {
         isOn.toggle()
         apply()
+    }
+
+    @objc private func toggleVibration() {
+        vibrates.toggle()
+        controller.vibrates = vibrates
     }
 
     @objc private func toggleLogin() {

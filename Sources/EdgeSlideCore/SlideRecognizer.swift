@@ -13,7 +13,7 @@ public struct Contact: Equatable {
     }
 }
 
-/// Recognises a one-finger vertical slide that starts at the edge of one trackpad.
+/// Recognises a one-finger hold at the edge of one trackpad, then a vertical slide.
 public struct SlideRecognizer {
     public enum Event: Equatable {
         case began(Edge)
@@ -24,7 +24,7 @@ public struct SlideRecognizer {
 
     private enum State {
         case idle
-        case pending(edge: Edge, start: Contact)
+        case pending(edge: Edge, start: Contact, landed: Double)
         case sliding(last: Contact)
         /// Ignores everything until every finger lifts.
         case blocked
@@ -48,24 +48,28 @@ public struct SlideRecognizer {
         }
     }
 
-    /// Feeds every finger currently touching the trackpad.
-    public mutating func update(_ contacts: [Contact]) -> Event? {
+    /// Feeds every finger currently touching the trackpad, at a time in seconds.
+    public mutating func update(_ contacts: [Contact], at time: Double) -> Event? {
         guard let finger = contacts.first else { return finish(.idle) }
         guard contacts.count == 1 else { return finish(.blocked) }
 
         switch state {
         case .idle:
             if let edge = edge(at: finger.x) {
-                state = .pending(edge: edge, start: finger)
+                state = .pending(edge: edge, start: finger, landed: time)
             } else {
                 state = .blocked
             }
             return nil
 
-        case .pending(let edge, let start):
+        case .pending(let edge, let start, let landed):
             guard finger.id == start.id else { return finish(.blocked) }
             let dx = abs(finger.x - start.x), dy = abs(finger.y - start.y)
-            guard (dx * dx + dy * dy).squareRoot() >= tuning.activationDistance else { return nil }
+            let distance = (dx * dx + dy * dy).squareRoot()
+            if time - landed < tuning.holdDuration {
+                return distance > tuning.holdTolerance ? finish(.blocked) : nil
+            }
+            guard distance >= tuning.activationDistance else { return nil }
             guard dy >= dx * tuning.verticalRatio else { return finish(.blocked) }
             state = .sliding(last: finger)
             return .began(edge)

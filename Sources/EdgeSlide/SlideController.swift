@@ -12,6 +12,7 @@ final class SlideController {
     }
 
     let monitor = TrackpadMonitor()
+    var vibrates = true
 
     private let tuning = Tuning()
     private let controls: [Edge: LevelControl] = [.left: BrightnessControl(), .right: VolumeControl()]
@@ -48,7 +49,7 @@ final class SlideController {
         defer { updateCursor(for: device) }
         // A held button means the user is clicking or dragging something.
         if slide == nil, NSEvent.pressedMouseButtons != 0 { recognizers[device]?.cancel() }
-        let event = recognizers[device]?.update(contacts)
+        let event = recognizers[device]?.update(contacts, at: now)
         let isOwner = slide?.device == device
 
         switch event {
@@ -70,6 +71,7 @@ final class SlideController {
 
     private func begin(_ new: Slide) {
         slide = new
+        vibrate(new.device)
         hud.show(new.level.value, symbols: new.control.symbols, edge: new.edge)
     }
 
@@ -109,14 +111,20 @@ final class SlideController {
     private func move(by distance: Double) {
         guard distance != 0, var current = slide else { return }
         let old = current.level.value
-        let hitLimit = current.level.slide(by: distance)
+        let feedback = current.level.slide(by: distance)
         slide = current
         // Sliding up at 100% still writes, so that it unmutes.
         if current.level.value != old || distance > 0 {
             current.control.write(current.level.value, rising: distance > 0)
         }
         hud.show(current.level.value, symbols: current.control.symbols, edge: current.edge)
-        if hitLimit, let actuator = actuators[current.device] { _ = es_actuator_tick(actuator, 4) }
+        if feedback != nil { vibrate(current.device) }
+    }
+
+    private func vibrate(_ device: MTDevice) {
+        guard vibrates, let actuator = actuators[device] else { return }
+        // 6 is a strong click; lighter patterns are hard to feel while the finger moves.
+        _ = es_actuator_tick(actuator, 6)
     }
 
     private func endSlide() {

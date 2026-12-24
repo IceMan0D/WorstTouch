@@ -2,8 +2,10 @@
 
 A macOS menu bar app that turns the edges of the trackpad into sliders.
 
-- **Right edge:** slide one finger up or down to change the volume
-- **Left edge:** slide one finger up or down to change the built-in display's brightness
+- **Right edge:** rest one finger briefly, then slide up or down to change the volume
+- **Left edge:** rest one finger briefly, then slide up or down to change the built-in display's brightness
+
+The trackpad ticks as the level changes. Turn this off with **Vibrate While Sliding** in the menu.
 
 Works with built-in trackpads and Magic Trackpads.
 
